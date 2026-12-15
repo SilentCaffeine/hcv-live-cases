@@ -481,6 +481,11 @@ body{font-family:var(--font);background:var(--bg2);color:var(--tx);min-height:10
       <div class="add-row"><input id="newAgent" placeholder="New agent full name..."/><button class="sm-btn o" onclick="addAgent()">+ Add Agent</button></div>
     </div>
     <div class="admin-sec">
+      <h3>&#129529; Data Cleanup</h3>
+      <p style="font-size:13px;margin:0 0 10px">Records with missing details (they show as undefined / NaN / Invalid Date) are hidden automatically. Invalid records found: <b id="invalidCount">0</b></p>
+      <button class="sm-btn o" onclick="clearInvalid()">Clear invalid records</button>
+    </div>
+    <div class="admin-sec">
       <h3>&#128274; Manage Administrator Accounts</h3>
       <table class="atable"><thead><tr><th>#</th><th>Username</th><th>Display Name</th><th>Action</th></tr></thead>
         <tbody id="adminTbody"></tbody>
@@ -615,11 +620,11 @@ const fbApp = initializeApp(firebaseConfig);
 const db = getDatabase(fbApp);
 
 // ══ APP STATE ══════════════════════════════════════════
-let cases = {};  // keyed by Firebase push ID
+let cases = {}; let invalidKeys = [];
 let currentUser = null;
 let pendingHO = null;
 let muted = false, sirenOn = false, sirenTick = null, buzzPhase = false;
-let AGENTS = ["Busisiwe Modubu", "Prince Nxumalo", "Alessandro Jaarts", "Fazlin Rasdien", "Juliet Komane", "Lethukhanya Mtolo", "Dineo Scarf", "Katlego Sefularo", "Given Skhosana", "Pherushca Evans", "Naffisa Phipps", "Beverly Mothata", "Kebarileng Tlhara"];
+let AGENTS = ["Busisiwe Modubu", "Prince Nxumalo", "Alessandro Jaarts", "Fazlin Rasdien", "Juliet Komane", "Lethukhanya Mtolo", "Dineo Scarf", "Katlego Sefularo", "Given Skhosana", "Pherushca Evans", "Naffisa Phipps", "Beverly Mothata", "Kebarileng Tlhara", "Tebogo Ramapepe", "Hlonipha Wilson", "Thabo Louw", "Paulinah Malete", "Zama Ndlovu", "Bongani Ntini", "Tshepo Morulane"];
 let ADMINS = [{"user": "thabiso", "pass": "Firstassist@1", "display": "Thabiso Modise"}, {"user": "xolani", "pass": "Firstassist@1", "display": "Xolani Tshabalala"}, {"user": "preshalin", "pass": "Firstassist@1", "display": "Preshalin Naidoo"}, {"user": "eunice", "pass": "Firstassist@1", "display": "Eunice Moumakwa"}];
 
 // ══ SYNC STATUS ════════════════════════════════════════
@@ -644,7 +649,14 @@ function startListening() {
   // Listen to all cases in real time
   const casesRef = ref(db, 'cases');
   onValue(casesRef, snap => {
-    cases = snap.val() || {};
+    const raw = snap.val() || {};
+    cases = {}; invalidKeys = [];
+    Object.entries(raw).forEach(([k,c]) => {
+      const ok = c && typeof c === 'object' && c.ref && c.agent && isFinite(c.start) && isFinite(c.windowMs);
+      if (ok) cases[k] = c; else invalidKeys.push(k);
+    });
+    const ib = document.getElementById('invalidCount');
+    if (ib) ib.textContent = invalidKeys.length;
     fullRender();
     checkSiren();
   });
@@ -825,6 +837,11 @@ function addAgent() {
   saveConfig(); populateDDs();
 }
 window.addAgent = addAgent;
+window.clearInvalid = function(){
+  if(!invalidKeys.length){ alert('No invalid records found.'); return; }
+  if(!confirm('Delete '+invalidKeys.length+' invalid record(s) from Firebase?')) return;
+  invalidKeys.forEach(k => remove(ref(db, 'cases/' + k)));
+};
 
 function removeAgent(i) {
   if(!confirm('Remove "'+AGENTS[i]+'"?')) return;
